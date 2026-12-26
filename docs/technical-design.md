@@ -25,6 +25,23 @@ Authentication is an approved direction; token storage, rotation, account-status
 
 Docker will support reproducible database development. Production deployment, environment configuration, and infrastructure decisions remain open until justified.
 
-## 3. Next slice
+## 3. Customer Facility Discovery
 
-Customer Facility Discovery, beginning with the public visitor journey. The exact behavior, supporting data model, API contracts, verification approach, and micro-steps will be discussed and approved before implementation.
+Develop public visitor discovery incrementally. Use real MySQL data with development seed records while supervisor onboarding remains unimplemented.
+
+### 3.1 Cities (PROF-02)
+
+Approved design:
+- Governorate and City are separate relational tables with a one-to-many relationship.
+- Both use integer auto-increment primary keys.
+- City has `nameAr`, `nameEn`, `governorateId`, and `isActive` (default false).
+- City names are unique within a governorate using a composite constraint on `governorateId` and `nameAr`.
+- Public `GET /governorates` returns governorates with nested active cities; clients choose between `nameAr` and `nameEn`.
+- Seed data must reflect the approved launch scope; development fixtures do not constitute the complete production city catalog.
+
+Implementation sequence: NestJS foundation, MySQL in Docker, Prisma, schema and migration, seed data, module/service/controller, API verification.
+
+### 3.2 Backend toolchain
+
+The scaffold uses NestJS 12, Node.js 24, npm, TypeScript strict mode, native ESM, Oxlint, and Prettier. Dependency resolution is recorded in the npm lockfile. No test runner, external observability, or deployment integration is added during bootstrap.
+

@@ -8,15 +8,16 @@
 - Approved PRD imported unchanged with the owner's explicit authorization for public publication.
 - Foundation decisions recorded in [technical-design.md](technical-design.md).
 - Feature branches and pull requests selected as the integration workflow.
-- No application code or database schema has been implemented.
+- NestJS scaffold created under `backend/`; dependency installation and TypeScript build succeeded.
+- No database schema or application feature has been implemented.
 
 ## Active slice
 
 Customer Facility Discovery.
 
-**State:** Selected; design pending.
+**State:** Cities design approved; Micro-Step 1 (NestJS initialization) complete on the feature branch.
 
-Next: identify the first bounded visitor behavior, map its PRD rules and dependencies, and agree on micro-steps before implementation.
+Next: review the NestJS scaffold with the owner and configure MySQL in Docker. See [Technical Design](technical-design.md) for the approved city model and API.
 
 ## Deferred decisions
 
