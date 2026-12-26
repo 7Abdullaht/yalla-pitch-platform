@@ -45,3 +45,8 @@ Implementation sequence: NestJS foundation, MySQL in Docker, Prisma, schema and 
 
 The scaffold uses NestJS 12, Node.js 24, npm, TypeScript strict mode, native ESM, Oxlint, and Prettier. Dependency resolution is recorded in the npm lockfile. No test runner, external observability, or deployment integration is added during bootstrap.
 
+### 3.3 Local database environment
+
+Use the official MySQL 8.4 image with Docker Compose at the repository root. The backend runs on the host and will connect to the loopback address through a configurable host port (default 3307), mapped to container port 3306. A named volume persists MySQL data. An application-specific account is initialized through the official image environment variables; root credentials are distinct and are not used by the application. Real local credentials belong in ignored `.env`; only `.env.example` is tracked. The database health check runs a simple authenticated query using the application account.
+
+The 8.4 tag follows the 8.4 release line; the exact image digest and production configuration remain deployment decisions. Prisma connection configuration, migrations (including shadow database access), and schema are next steps.
