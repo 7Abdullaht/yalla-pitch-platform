@@ -1,0 +1,101 @@
+name: Verify Geography HTTP contract
+on:
+  push:
+    branches: [verify/geography-http]
+permissions:
+  contents: read
+jobs:
+  geography:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify HTTP against Docker MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307
+          export MYSQL_PASSWORD="$(openssl rand -hex 24)" MYSQL_ROOT_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$MYSQL_PASSWORD"
+          echo "::add-mask::$MYSQL_ROOT_PASSWORD"
+          export DATABASE_URL="mysql://$MYSQL_USER:$MYSQL_PASSWORD@127.0.0.1:$MYSQL_HOST_PORT/$MYSQL_DATABASE"
+          docker compose up -d --wait --wait-timeout 180
+          cd backend
+          npm ci --no-audit --no-fund
+          npx prisma migrate deploy
+          npm run build
+          npm run lint
+          npx prettier --check src/geography/geography.controller.ts src/geography/geography.module.ts
+          node --input-type=module <<'JS'
+          import 'reflect-metadata';
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { NestFactory } from '@nestjs/core';
+          import { AppModule } from './dist/app.module.js';
+          import { PrismaService } from './dist/prisma/prisma.service.js';
+          const app = await NestFactory.create(AppModule, { logger: false });
+          try {
+            await app.listen(0, '127.0.0.1');
+            const url = await app.getUrl();
+            const prisma = app.get(PrismaService);
+            async function read() {
+              const res = await fetch(url + '/countries');
+              assert.equal(res.status, 200);
+              assert.match(res.headers.get('content-type'), /^application\/json/);
+              return res.json();
+            }
+            assert.deepEqual(await read(), []);
+            console.log('PASS: Public GET /countries returns 200 JSON [] before seed');
+            execFileSync(process.execPath, ['dist/prisma/seed.js', '--development'], { stdio: 'inherit' });
+            const result = await read();
+            assert.equal(result.length, 1);
+            const [ye] = result;
+            const [seiyun, mukalla] = ye.cities;
+            assert.deepEqual(result, [{
+              id: ye.id, code: 'YE', nameAr: 'اليمن', nameEn: 'Yemen', cities: [
+                { id: seiyun.id, nameAr: 'سيئون', nameEn: 'Seiyun', areas: [
+                  { id: seiyun.areas[0].id, nameAr: 'شبام', nameEn: 'Shibam' },
+                  { id: seiyun.areas[1].id, nameAr: 'الغرفة', nameEn: 'Al Ghurfah' },
+                ] },
+                { id: mukalla.id, nameAr: 'المكلا', nameEn: 'Mukalla', areas: [
+                  { id: mukalla.areas[0].id, nameAr: 'فوة', nameEn: 'Fuwah' },
+                  { id: mukalla.areas[1].id, nameAr: 'الديس', nameEn: 'Al Dis' },
+                ] },
+              ],
+            }]);
+            for (const id of [ye.id, ...ye.cities.flatMap(c => [c.id, ...c.areas.map(a => a.id)])]) {
+              assert.ok(Number.isInteger(id) && id > 0);
+            }
+            assert.ok(seiyun.id < mukalla.id);
+            assert.ok(ye.cities.every(c => c.areas[0].id < c.areas[1].id));
+            console.log('PASS: Exact seed hierarchy, public fields, bilingual names and numeric ID ordering');
+            console.log('HTTP JSON:', JSON.stringify(result));
+            const other = await prisma.country.create({ data: {code: 'ZZ', nameAr: 'اختبار', nameEn: 'Test country'} });
+            await prisma.city.create({data: {nameAr:'خارج',nameEn:'Outside',countryId:other.id,isActive:true}});
+            await prisma.city.update({where:{id:mukalla.id},data:{isActive:false}});
+            await prisma.area.update({where:{id:seiyun.areas[0].id},data:{isActive:false}});
+            const empty = await prisma.city.create({data:{nameAr:'فارغة',nameEn:'Empty',countryId:ye.id,isActive:true}});
+            assert.deepEqual(await read(), [{...ye,cities:[{...seiyun,areas:[seiyun.areas[1]]},{id:empty.id,nameAr:'فارغة',nameEn:'Empty',areas:[]}]}]);
+            console.log('PASS: Other country, inactive city with active areas, and inactive area excluded; empty active city retained');
+            await prisma.city.updateMany({where:{countryId:ye.id},data:{isActive:false}});
+            assert.deepEqual(await read(), [{...ye,cities:[]}]);
+            console.log('PASS: Country without active cities returns cities: []');
+            assert.equal((await fetch(url + '/countries', {method:'POST'})).status, 404);
+            assert.equal((await fetch(url + '/governorates')).status, 404);
+            const root = await fetch(url + '/');
+            assert.equal(root.status, 200);
+            assert.equal(await root.text(), 'Hello World!');
+            console.log('PASS: Unsupported routes return 404; scaffold root preserved');
+          } finally {
+            await app.close();
+          }
+          console.log('PASS: HTTP server and Prisma shutdown completed');
+          JS
+      - name: Clean up ephemeral database
+        if: always()
+        run: MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307 MYSQL_PASSWORD=unused MYSQL_ROOT_PASSWORD=unused docker compose down -v
