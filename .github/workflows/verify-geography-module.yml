@@ -1,0 +1,65 @@
+name: Verify Geography module wiring
+on:
+  push:
+    branches: [verify/geography-module]
+permissions:
+  contents: read
+jobs:
+  module:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Boot actual NestJS module graph with MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307
+          export MYSQL_PASSWORD="$(openssl rand -hex 24)" MYSQL_ROOT_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$MYSQL_PASSWORD"
+          echo "::add-mask::$MYSQL_ROOT_PASSWORD"
+          export DATABASE_URL="mysql://$MYSQL_USER:$MYSQL_PASSWORD@127.0.0.1:$MYSQL_HOST_PORT/$MYSQL_DATABASE"
+          docker compose up -d --wait --wait-timeout 180
+          cd backend
+          npm ci --no-audit --no-fund
+          npx prisma migrate deploy
+          npm run build
+          npm run lint
+          npx prettier --check src/geography/geography.module.ts src/app.module.ts
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { NestFactory, ModulesContainer } from '@nestjs/core';
+          import { AppModule } from './dist/app.module.js';
+          import { AppService } from './dist/app.service.js';
+          import { GeographyModule } from './dist/geography/geography.module.js';
+          import { PrismaModule } from './dist/prisma/prisma.module.js';
+          import { PrismaService } from './dist/prisma/prisma.service.js';
+          const app = await NestFactory.createApplicationContext(AppModule,{logger:false});
+          try {
+            const modules = [...app.get(ModulesContainer).values()];
+            const root = modules.find(m => m.metatype === AppModule);
+            const geo = modules.find(m => m.metatype === GeographyModule);
+            const db = modules.filter(m => m.metatype === PrismaModule);
+            assert.ok(root && geo);
+            assert.equal(db.length, 1);
+            assert.ok(root.imports.has(geo));
+            assert.ok(!root.imports.has(db[0]));
+            assert.ok(geo.imports.has(db[0]));
+            assert.ok(db[0].exports.has(PrismaService));
+            assert.equal(modules.filter(m => m.providers.has(PrismaService)).length,1);
+            const prisma = app.select(GeographyModule).select(PrismaModule).get(PrismaService,{strict:true});
+            assert.equal(prisma, app.get(PrismaService));
+            assert.equal(await prisma.country.count(),0);
+            assert.equal(app.get(AppService).getHello(),'Hello World!');
+            console.log('PASS: root imports Geography; Geography imports Prisma; single exported PrismaService; real MySQL query; scaffold service preserved.');
+          } finally {await app.close();}
+          console.log('PASS: application context closed.');
+          JS
+      - name: Clean up ephemeral database
+        if: always()
+        run: MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307 MYSQL_PASSWORD=unused MYSQL_ROOT_PASSWORD=unused docker compose down -v
