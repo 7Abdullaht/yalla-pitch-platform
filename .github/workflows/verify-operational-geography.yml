@@ -27,7 +27,7 @@ jobs:
           export SHADOW_DATABASE_URL="mysql://$MYSQL_USER:$MYSQL_PASSWORD@127.0.0.1:$MYSQL_HOST_PORT/${MYSQL_DATABASE}_shadow"
           docker compose up -d --wait --wait-timeout 180
           docker compose exec -T mysql sh -s < docker/mysql/prepare-shadow-db.sh
-          docker compose exec -T mysql sh -c 'mysql --protocol=socket -uroot -p"$MYSQL_ROOT_PASSWORD"' <<'SQL'
+          docker compose exec -T mysql sh -c 'mysql --default-character-set=utf8mb4 --protocol=socket -uroot -p"$MYSQL_ROOT_PASSWORD"' <<'SQL'
           CREATE DATABASE geographyupgrade;
           GRANT ALL PRIVILEGES ON geographyupgrade.* TO 'yalla_pitch_app'@'%';
           SQL
@@ -83,7 +83,7 @@ jobs:
           npx prisma migrate deploy
           mv "$RUNNER_TEMP/$migration" "prisma/migrations/$migration"
           cd ..
-          docker compose exec -T mysql sh -c 'mysql --protocol=socket -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" geographyupgrade' <<'SQL'
+          docker compose exec -T mysql sh -c 'mysql --default-character-set=utf8mb4 --protocol=socket -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" geographyupgrade' <<'SQL'
           INSERT INTO Governorate (id,nameAr,nameEn) VALUES (1,'حضرموت','Hadramawt'), (2,'عدن','Aden');
           INSERT INTO City (id,nameAr,nameEn,isActive,governorateId) VALUES (41,'سيئون','Seiyun',1,1),(42,'المكلا','Mukalla',0,1),(43,'سيئون','Duplicate',0,2);
           SQL
@@ -93,10 +93,10 @@ jobs:
             exit 1
           fi
           cd ..
-          remaining=$(docker compose exec -T mysql sh -c 'mysql --protocol=socket -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" -N geographyupgrade -e "SELECT COUNT(*) FROM City WHERE governorateId IN (1,2)"')
+          remaining=$(docker compose exec -T mysql sh -c 'mysql --default-character-set=utf8mb4 --protocol=socket -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" -N geographyupgrade -e "SELECT COUNT(*) FROM City WHERE governorateId IN (1,2)"')
           test "$remaining" = 3
           echo 'PASS preflight: collision rejected before persistent table changes'
-          docker compose exec -T mysql sh -c 'mysql --protocol=socket -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" geographyupgrade -e "DELETE FROM City WHERE id=43"'
+          docker compose exec -T mysql sh -c 'mysql --default-character-set=utf8mb4 --protocol=socket -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" geographyupgrade -e "DELETE FROM City WHERE id=43"'
           cd backend
           npx prisma migrate resolve --rolled-back "$migration"
           npx prisma migrate deploy
