@@ -1,0 +1,62 @@
+name: Verify cities migration
+on:
+  push:
+    branches: [verify/cities-migration]
+permissions:
+  contents: read
+jobs:
+  migration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Apply migration and verify constraints
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307
+          export MYSQL_PASSWORD="$(openssl rand -hex 24)" MYSQL_ROOT_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$MYSQL_PASSWORD"
+          echo "::add-mask::$MYSQL_ROOT_PASSWORD"
+          export DATABASE_URL="mysql://$MYSQL_USER:$MYSQL_PASSWORD@127.0.0.1:$MYSQL_HOST_PORT/$MYSQL_DATABASE"
+          export SHADOW_DATABASE_URL="mysql://$MYSQL_USER:$MYSQL_PASSWORD@127.0.0.1:$MYSQL_HOST_PORT/${MYSQL_DATABASE}_shadow"
+          docker compose up -d --wait --wait-timeout 180
+          docker compose exec -T mysql sh -s < docker/mysql/prepare-shadow-db.sh
+          cd backend
+          npm ci --no-audit --no-fund
+          npx prisma migrate deploy
+          npx prisma migrate status
+          npx prisma migrate diff --from-migrations prisma/migrations --to-config-datasource --exit-code
+          npm run build
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { NestFactory } from '@nestjs/core';
+          import { AppModule } from './dist/app.module.js';
+          import { PrismaService } from './dist/prisma/prisma.service.js';
+          const app=await NestFactory.createApplicationContext(AppModule,{logger:false});
+          try {
+            const prisma=app.get(PrismaService);
+            const g1=await prisma.governorate.create({data:{nameAr:'محافظة تجريبية أ',nameEn:'Test A'}});
+            const g2=await prisma.governorate.create({data:{nameAr:'محافظة تجريبية ب',nameEn:'Test B'}});
+            const city=await prisma.city.create({data:{nameAr:'مدينة تجريبية',nameEn:'Test City',governorateId:g1.id}});
+            assert.equal(city.isActive,false);
+            assert.ok(g1.id>0 && g2.id>g1.id && city.id>0);
+            const other=await prisma.city.create({data:{nameAr:city.nameAr,nameEn:'Test City',governorateId:g2.id}});
+            assert.notEqual(other.id,city.id);
+            await assert.rejects(prisma.governorate.create({data:{nameAr:g1.nameAr,nameEn:'Duplicate'}}),{code:'P2002'});
+            await assert.rejects(prisma.city.create({data:{nameAr:city.nameAr,nameEn:'Duplicate',governorateId:g1.id}}),{code:'P2002'});
+            await assert.rejects(prisma.city.create({data:{nameAr:'مدينة أخرى',nameEn:'Missing parent',governorateId:999999}}),{code:'P2003'});
+            await assert.rejects(prisma.governorate.delete({where:{id:g1.id}}),{code:'P2003'});
+            const moved=await prisma.governorate.update({where:{id:g1.id},data:{id:g1.id+100}});
+            assert.equal((await prisma.city.findUniqueOrThrow({where:{id:city.id}})).governorateId,moved.id);
+            console.log('PASS: auto-increment, inactive default, governorate uniqueness, composite uniqueness, valid cross-governorate name, foreign key, restricted delete and cascading update.');
+          } finally {await app.close()}
+          JS
+      - name: Clean up ephemeral database
+        if: always()
+        run: MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307 MYSQL_PASSWORD=unused MYSQL_ROOT_PASSWORD=unused docker compose down -v
