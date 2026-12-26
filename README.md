@@ -31,6 +31,14 @@ docker compose up -d --wait
 docker compose ps
 ```
 
+Once MySQL is healthy, provision the dedicated development shadow database (also safe for existing local volumes):
+
+```sh
+docker compose exec -T mysql sh -s < docker/mysql/prepare-shadow-db.sh
+```
+
+The script uses the local root account to create `<MYSQL_DATABASE>_shadow` and grants the application account privileges only on that database. It does not reset application data. Database and application user names must use ASCII letters, digits, or underscores. The shadow database is disposable and must never contain application data.
+
 MySQL is exposed only at `127.0.0.1:3307` by default. Change `MYSQL_HOST_PORT` if that port is already occupied. The application database and non-root account use the names in `.env`. The named volume preserves data across container recreation; changing initialization variables after the volume is initialized does not change existing database accounts or passwords. Use database administration commands for such changes.
 
 Stop and remove the container without removing database data:

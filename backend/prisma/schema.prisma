@@ -8,3 +8,22 @@ generator client {
 datasource db {
   provider = "mysql"
 }
+
+// PROF-02: Cities belong to governorates and are active only after activation.
+model Governorate {
+  id     Int    @id @default(autoincrement())
+  nameAr String @unique
+  nameEn String
+  cities City[]
+}
+
+model City {
+  id            Int         @id @default(autoincrement())
+  nameAr        String
+  nameEn        String
+  isActive      Boolean     @default(false)
+  governorateId Int
+  governorate   Governorate @relation(fields: [governorateId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([governorateId, nameAr])
+}
