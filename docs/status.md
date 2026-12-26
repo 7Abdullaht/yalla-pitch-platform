@@ -5,7 +5,7 @@
 ## Current state
 
 - New repository selected.
-- Approved PRD prepared locally; public publication awaits explicit owner authorization.
+- Approved PRD imported unchanged with the owner's explicit authorization for public publication.
 - Foundation decisions recorded in [technical-design.md](technical-design.md).
 - Feature branches and pull requests selected as the integration workflow.
 - No application code or database schema has been implemented.
