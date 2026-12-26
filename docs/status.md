@@ -9,16 +9,16 @@
 - Foundation decisions recorded in [technical-design.md](technical-design.md).
 - Feature branches and pull requests selected as the integration workflow.
 - NestJS scaffold created under `backend/`; dependency installation and TypeScript build succeeded.
-- MySQL 8.4 Compose configuration, local environment template, persistent volume, and authenticated health check added. YAML syntax was parsed successfully; Docker is not installed in the current execution environment, so container startup and SQL connectivity remain unverified.
+- MySQL 8.4 Compose configuration, local environment template, persistent volume, and authenticated health check added. YAML syntax was parsed successfully. Docker cannot be installed in the current execution environment (no root access), but [one-off GitHub Actions verification](https://github.com/7Abdullaht/yalla-pitch-platform/actions/runs/51995063865) succeeded on Ubuntu 24.04 using Docker Compose 2.38.2 and MySQL 8.4.13: healthy startup, host connection through 127.0.0.1:3307 with the application account, SQL execution, volume persistence after container recreation, and cleanup. The verification workflow resides on `verify/mysql-compose`, outside the feature branch.
 - No database schema or application feature has been implemented.
 
 ## Active slice
 
 Customer Facility Discovery.
 
-**State:** Cities design approved; Micro-Step 1 (NestJS initialization) complete, Micro-Step 2 (MySQL Docker configuration) prepared on the feature branch; runtime verification pending.
+**State:** Cities design approved; Micro-Step 1 (NestJS initialization) complete, Micro-Step 2 (MySQL Docker configuration and runtime verification) complete.
 
-Next: start and verify MySQL in a Docker-enabled environment, then configure Prisma. See [Technical Design](technical-design.md) for the approved city model and API.
+Next: configure Prisma and establish database connectivity. See [Technical Design](technical-design.md) for the approved city model and API.
 
 ## Deferred decisions
 
