@@ -1,0 +1,87 @@
+name: Verify Geography read service
+on:
+  push:
+    branches: [verify/geography-service]
+permissions:
+  contents: read
+jobs:
+  geography:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify actual NestJS service against MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307
+          export MYSQL_PASSWORD="$(openssl rand -hex 24)" MYSQL_ROOT_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$MYSQL_PASSWORD"
+          echo "::add-mask::$MYSQL_ROOT_PASSWORD"
+          export DATABASE_URL="mysql://$MYSQL_USER:$MYSQL_PASSWORD@127.0.0.1:$MYSQL_HOST_PORT/$MYSQL_DATABASE"
+          docker compose up -d --wait --wait-timeout 180
+          cd backend
+          npm ci --no-audit --no-fund
+          npx prisma migrate deploy
+          npm run build
+          npm run lint
+          npx prettier --check src/geography/geography.service.ts src/geography/geography.module.ts
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { NestFactory } from '@nestjs/core';
+          import { AppModule } from './dist/app.module.js';
+          import { GeographyModule } from './dist/geography/geography.module.js';
+          import { GeographyService } from './dist/geography/geography.service.js';
+          const app=await NestFactory.createApplicationContext(AppModule,{logger:false});
+          try {
+            const service=app.select(GeographyModule).get(GeographyService,{strict:true});
+            assert.deepEqual(await service.getCountries(),[]);
+            console.log('PASS: missing Yemen returns an empty array via actual injected service.');
+          } finally {await app.close();}
+          JS
+          npx prisma db seed -- --development
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { NestFactory } from '@nestjs/core';
+          import { AppModule } from './dist/app.module.js';
+          import { GeographyModule } from './dist/geography/geography.module.js';
+          import { GeographyService } from './dist/geography/geography.service.js';
+          import { PrismaService } from './dist/prisma/prisma.service.js';
+          const app=await NestFactory.createApplicationContext(AppModule,{logger:false});
+          try {
+            const service=app.select(GeographyModule).get(GeographyService,{strict:true});
+            const prisma=app.get(PrismaService);
+            const base=await service.getCountries();
+            assert.equal(base.length,1);
+            assert.deepEqual(Object.keys(base[0]).sort(),['cities','code','id','nameAr','nameEn']);
+            assert.equal(base[0].code,'YE');
+            assert.deepEqual(base[0].cities.map(c=>[c.nameEn,c.areas.map(a=>a.nameEn)]),[['Seiyun',['Shibam','Al Ghurfah']],['Mukalla',['Fuwah','Al Dis']]]);
+            for(const c of base[0].cities){
+              assert.deepEqual(Object.keys(c).sort(),['areas','id','nameAr','nameEn']);
+              for(const a of c.areas)assert.deepEqual(Object.keys(a).sort(),['id','nameAr','nameEn']);
+            }
+            console.log('PASS: seeded hierarchy, explicit fields, deterministic ID order.');
+            const [seiyun,mukalla]=base[0].cities;
+            await prisma.city.update({where:{id:seiyun.id},data:{isActive:false}});
+            await prisma.area.update({where:{id:mukalla.areas[0].id},data:{isActive:false}});
+            const empty=await prisma.city.create({data:{countryId:base[0].id,nameAr:'مدينة فارغة',nameEn:'Empty active city',isActive:true}});
+            const other=await prisma.country.create({data:{code:'ZZ',nameAr:'دولة اختبار',nameEn:'Test country'}});
+            const otherCity=await prisma.city.create({data:{countryId:other.id,nameAr:'مدينة اختبار',nameEn:'Test city',isActive:true}});
+            await prisma.area.create({data:{cityId:otherCity.id,nameAr:'حي اختبار',nameEn:'Test area',isActive:true}});
+            assert.equal(await prisma.area.count({where:{cityId:seiyun.id,isActive:true}}),2);
+            const result=await service.getCountries();
+            assert.deepEqual(result,[{...base[0],cities:[{...mukalla,areas:[mukalla.areas[1]]},{id:empty.id,nameAr:empty.nameAr,nameEn:empty.nameEn,areas:[]}]}]);
+            console.log('PASS: excludes other countries, inactive cities with active children, inactive areas; retains active city with empty areas.');
+            await prisma.city.updateMany({where:{countryId:base[0].id},data:{isActive:false}});
+            assert.deepEqual(await service.getCountries(),[{...base[0],cities:[]}]);
+            console.log('PASS: Yemen with no active city returns empty cities array.');
+          } finally {await app.close();}
+          JS
+      - name: Clean up ephemeral database
+        if: always()
+        run: MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307 MYSQL_PASSWORD=unused MYSQL_ROOT_PASSWORD=unused docker compose down -v
