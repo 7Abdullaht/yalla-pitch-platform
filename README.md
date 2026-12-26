@@ -11,7 +11,7 @@ A football pitch booking platform for customers and facility supervisors.
 
 ## Project documents
 
-- Product requirements: pending owner authorization for publication.
+- [Product requirements](docs/prd.md)
 - [Technical design](docs/technical-design.md)
 - [Project status](docs/status.md)
 
