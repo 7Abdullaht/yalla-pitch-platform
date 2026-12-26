@@ -11,11 +11,16 @@ if (
   decodeURIComponent(new URL(databaseUrl).pathname) ===
     decodeURIComponent(new URL(shadowDatabaseUrl).pathname)
 ) {
-  throw new Error('DATABASE_URL and SHADOW_DATABASE_URL must use different database names.');
+  throw new Error(
+    'DATABASE_URL and SHADOW_DATABASE_URL must use different database names.',
+  );
 }
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
-  migrations: { path: 'prisma/migrations' },
+  migrations: {
+    path: 'prisma/migrations',
+    seed: 'node dist/prisma/seed.js',
+  },
   datasource: { url: databaseUrl, shadowDatabaseUrl },
 });
