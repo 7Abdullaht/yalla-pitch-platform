@@ -29,15 +29,19 @@ Docker will support reproducible database development. Production deployment, en
 
 Develop public visitor discovery incrementally. Use real MySQL data with development seed records while supervisor onboarding remains unimplemented.
 
-### 3.1 Cities (PROF-02)
+### 3.1 Operational geography (PROF-02, DISC-03, FAC-01)
 
-Approved design:
-- Governorate and City are separate relational tables with a one-to-many relationship.
-- Both use integer auto-increment primary keys.
-- City has `nameAr`, `nameEn`, `governorateId`, and `isActive` (default false).
-- City names are unique within a governorate using a composite constraint on `governorateId` and `nameAr`.
-- Public `GET /governorates` returns governorates with nested active cities; clients choose between `nameAr` and `nameEn`.
-- Seed data must reflect the approved launch scope; development fixtures do not constitute the complete production city catalog.
+Approved on 2026-12-27 (PRD D-23), superseding the governorate design:
+
+- Country → City → Area are separate relational tables with one-to-many relationships. A city is an operational discovery hub rather than an official administrative boundary.
+- All three use integer auto-increment primary keys and required bilingual names.
+- Country has a unique two-character country code (`YE` for Yemen, the only supported country in MVP).
+- City has `countryId` and `isActive` (default false); Arabic names are unique within the country, using `[countryId, nameAr]`.
+- Area has `cityId` and `isActive` (default false); Arabic names are unique within the city, using `[cityId, nameAr]`.
+- Both relationships use restricted parent deletion and cascading key updates.
+- Proposed public `GET /countries` supersedes the unimplemented `GET /governorates`: return Yemen with nested active cities and their active areas. Clients choose between `nameAr` and `nameEn`. Endpoint implementation is deferred.
+- Facility will reference a required `areaId`; city and country are derived through relationships. Discovery can filter by city alone or additionally by an area in that city; listings require both active city and active area. The customer profile retains a city reference. No facility or profile models are implemented in this micro-step.
+- Seed data must reflect the approved launch scope; development fixtures do not constitute the complete production catalog. Do not enable international operation.
 
 Implementation sequence: NestJS foundation, MySQL in Docker, Prisma, schema and migration, seed data, module/service/controller, API verification.
 
@@ -55,10 +59,10 @@ The 8.4 tag follows the 8.4 release line; the exact image digest and production 
 
 Use Prisma ORM 7.10.1 with the ESM Prisma Client generator and the MySQL-compatible MariaDB driver adapter. Prisma CLI configuration reads `DATABASE_URL` in `backend/prisma.config.ts`, and the NestJS runtime reads it via `ConfigModule` and `ConfigService`. The runtime uses the same URL as the CLI but creates one Prisma client through `PrismaModule` and `PrismaService`. Feature modules can import `PrismaModule` explicitly. Connect during module initialization and disconnect during Nest shutdown.
 
-Local Compose credentials remain in the root `.env`; the application connection URL belongs in `backend/.env`. Neither file is committed. Generated client code lives under `backend/src/generated/prisma/`, is ignored by Git, and is regenerated during builds. The schema now includes the approved Governorate and City models.
+Local Compose credentials remain in the root `.env`; the application connection URL belongs in `backend/.env`. Neither file is committed. Generated client code lives under `backend/src/generated/prisma/`, is ignored by Git, and is regenerated during builds. The schema now includes the approved Country, City and Area models.
 
-### 3.5 City schema and migrations (PROF-02)
+### 3.5 Geography schema and migrations (PROF-02)
 
-The first migration creates Governorate and City tables. Governorate Arabic names are unique; a city's Arabic name is unique per governorate using the approved composite constraint. The required foreign key restricts deletion of a referenced governorate and cascades primary-key updates. New cities default to inactive. Prisma generates MySQL VARCHAR(191) text columns with utf8mb4/utf8mb4_unicode_ci, supporting Arabic and English. No seed fixtures or endpoint are included yet.
+Keep the original Governorate/City migration unchanged because it has already been applied in verification. The follow-up migration replaces governorate grouping with Country/City/Area using expand/backfill/contract: create Country, add nullable countryId, backfill Yemen only when legacy cities exist, enforce the country relationship, drop the old governorate relation/table, then create Area. Existing city identifiers, names and activation states are preserved. No area mapping is inferred; the obsolete governorate data is intentionally removed. A preflight unique-name check rejects legacy cross-governorate city-name collisions before changing persistent tables; resolve any collision deliberately before retrying. MySQL DDL is not transactional as a whole; inspect failures before retrying. Fresh databases remain empty until seeding. No seed fixtures or endpoint are included yet.
 
 Migrations are committed under `backend/prisma/migrations/`. A dedicated local shadow database (`<MYSQL_DATABASE>_shadow`) is provisioned using the idempotent root-side script `docker/mysql/prepare-shadow-db.sh`; the application account receives grants scoped to the shadow database, not global grants. `SHADOW_DATABASE_URL` is used only by Prisma's development tooling and must name a different database from `DATABASE_URL`. The script is run explicitly after MySQL becomes healthy, including for existing volumes. Use `migrate dev` during development and `migrate deploy` to apply committed migrations non-interactively; regenerate the client after schema changes.
