@@ -13,15 +13,16 @@
 - Prisma 7.10.1, MySQL driver adapter, NestJS ConfigModule and PrismaModule initialized. Prisma schema validation, client generation and TypeScript build succeeded locally. [One-off runtime verification](https://github.com/7Abdullaht/yalla-pitch-platform/actions/runs/51995774624) succeeded: a built NestJS application context initialized Prisma, executed a SQL query on MySQL 8.4.13 as `yalla_pitch_app`, and closed successfully.
 - Governorate and City models and the first SQL migration generated. A dedicated local shadow database provisioning script and Prisma configuration added. Local schema validation, client generation and TypeScript build succeeded; [One-off migration verification](https://github.com/7Abdullaht/yalla-pitch-platform/actions/runs/52018302994) succeeded on fresh Docker MySQL: migration deploy and status, shadow database replay with no schema drift, Prisma client and NestJS build, and real database assertions for auto-increment, inactive default, both unique constraints, cross-governorate names, foreign key enforcement, restricted deletion and cascading update. The verification workflow resides on `verify/cities-migration`, outside the feature branch.
 - Owner approved the operational Country → City → Area design (D-23); revised PRD and technical design; original migration retained and transition migration added. Prisma validation and build succeeded locally; [Actual fresh/upgrade verification](https://github.com/7Abdullaht/yalla-pitch-platform/actions/runs/52021087976) passed on Docker MySQL: both migrations apply from empty, no schema drift, empty fresh catalog, constraints and nested active geography, duplicate legacy names rejected before persistent schema changes, and legacy upgrade preserves IDs, bilingual names and activation states while adding Yemen and removing Governorate. Two earlier verification runs caught an SQL literal typo and test-fixture CLI encoding issue; both corrected and rerun. Workflow remains on `verify/operational-geography-v2` outside the feature branch.
-- No seed data or discovery endpoint implemented.
+- Development geography seed implemented with transactional upserts, existing-record preservation and explicit development-only guard. Build, Prisma validation, lint, formatting, and missing-opt-in guard passed locally; actual MySQL seed verification pending.
+- No geography discovery endpoint implemented.
 
 ## Active slice
 
 Customer Facility Discovery.
 
-**State:** Operational geography design approved; Micro-Step 1 (NestJS initialization) complete, Micro-Step 2 (MySQL Docker configuration and runtime verification) complete, Micro-Step 3 (Prisma connection and runtime verification) complete, Micro-Step 4 revised (operational geography migration and runtime verification complete).
+**State:** Operational geography design approved; Micro-Step 1 (NestJS initialization) complete, Micro-Step 2 (MySQL Docker configuration and runtime verification) complete, Micro-Step 3 (Prisma connection and runtime verification) complete, Micro-Step 4 revised (operational geography migration and runtime verification complete); Micro-Step 5 (development geography seeding) implemented, runtime verification pending.
 
-Next: prepare development seed data. See [Technical Design](technical-design.md) for the approved geography model.
+Next: verify seeding against Docker MySQL, then design the Geography module and API. See [Technical Design](technical-design.md) for the approved geography model.
 
 ## Deferred decisions
 
