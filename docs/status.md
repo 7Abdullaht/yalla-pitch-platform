@@ -10,15 +10,16 @@
 - Feature branches and pull requests selected as the integration workflow.
 - NestJS scaffold created under `backend/`; dependency installation and TypeScript build succeeded.
 - MySQL 8.4 Compose configuration, local environment template, persistent volume, and authenticated health check added. YAML syntax was parsed successfully. Docker cannot be installed in the current execution environment (no root access), but [one-off GitHub Actions verification](https://github.com/7Abdullaht/yalla-pitch-platform/actions/runs/51995063865) succeeded on Ubuntu 24.04 using Docker Compose 2.38.2 and MySQL 8.4.13: healthy startup, host connection through 127.0.0.1:3307 with the application account, SQL execution, volume persistence after container recreation, and cleanup. The verification workflow resides on `verify/mysql-compose`, outside the feature branch.
-- No database schema or application feature has been implemented.
+- Prisma 7.10.1, MySQL driver adapter, NestJS ConfigModule and PrismaModule initialized. Prisma schema validation, client generation and TypeScript build succeeded locally. Actual NestJS-to-MySQL connectivity is pending runtime verification.
+- No data models, migrations or application feature have been implemented.
 
 ## Active slice
 
 Customer Facility Discovery.
 
-**State:** Cities design approved; Micro-Step 1 (NestJS initialization) complete, Micro-Step 2 (MySQL Docker configuration and runtime verification) complete.
+**State:** Cities design approved; Micro-Step 1 (NestJS initialization) complete, Micro-Step 2 (MySQL Docker configuration and runtime verification) complete, Micro-Step 3 (Prisma connection) configured; runtime verification pending.
 
-Next: configure Prisma and establish database connectivity. See [Technical Design](technical-design.md) for the approved city model and API.
+Next: verify NestJS-to-MySQL connectivity, then define Governorate and City data models and configure migrations. See [Technical Design](technical-design.md) for the approved city model and API.
 
 ## Deferred decisions
 

@@ -50,3 +50,9 @@ The scaffold uses NestJS 12, Node.js 24, npm, TypeScript strict mode, native ESM
 Use the official MySQL 8.4 image with Docker Compose at the repository root. The backend runs on the host and will connect to the loopback address through a configurable host port (default 3307), mapped to container port 3306. A named volume persists MySQL data. An application-specific account is initialized through the official image environment variables; root credentials are distinct and are not used by the application. Real local credentials belong in ignored `.env`; only `.env.example` is tracked. The database health check runs a simple authenticated query using the application account.
 
 The 8.4 tag follows the 8.4 release line; the exact image digest and production configuration remain deployment decisions. Prisma connection configuration, migrations (including shadow database access), and schema are next steps.
+
+### 3.4 Prisma connectivity
+
+Use Prisma ORM 7.10.1 with the ESM Prisma Client generator and the MySQL-compatible MariaDB driver adapter. Prisma CLI configuration reads `DATABASE_URL` in `backend/prisma.config.ts`, and the NestJS runtime reads it via `ConfigModule` and `ConfigService`. The runtime uses the same URL as the CLI but creates one Prisma client through `PrismaModule` and `PrismaService`. Feature modules can import `PrismaModule` explicitly. Connect during module initialization and disconnect during Nest shutdown.
+
+Local Compose credentials remain in the root `.env`; the application connection URL belongs in `backend/.env`. Neither file is committed. Generated client code lives under `backend/src/generated/prisma/`, is ignored by Git, and is regenerated during builds. The schema currently defines only the datasource and generator; city data models, the migration workflow and shadow database permissions are the next micro-step.
