@@ -1,0 +1,42 @@
+name: Verify MySQL Compose
+
+on:
+  push:
+    branches:
+      - verify/mysql-compose
+
+permissions:
+  contents: read
+
+jobs:
+  mysql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Start MySQL and check from the host
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307
+          export MYSQL_PASSWORD="$(openssl rand -hex 24)" MYSQL_ROOT_PASSWORD="$(openssl rand -hex 24)"
+          docker compose version
+          docker compose config --quiet
+          docker compose up -d --wait --wait-timeout 180
+          docker compose ps
+          query() {
+            docker run --rm --network host mysql:8.4 mysql --protocol=TCP --host=127.0.0.1 --port=3307 --user="$MYSQL_USER" --password="$MYSQL_PASSWORD" --database="$MYSQL_DATABASE" --batch --skip-column-names --execute="$1"
+          }
+          query 'SELECT VERSION(), DATABASE(), CURRENT_USER();'
+          query 'CREATE TABLE compose_probe (id INT PRIMARY KEY); INSERT INTO compose_probe VALUES (1);'
+          docker compose down
+          docker compose up -d --wait --wait-timeout 180
+          test "$(query 'SELECT COUNT(*) FROM compose_probe;')" = 1
+          echo 'Host connection and volume persistence verified.'
+      - name: Clean up the ephemeral runner
+        if: always()
+        shell: bash
+        run: |
+          MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307 MYSQL_PASSWORD=unused MYSQL_ROOT_PASSWORD=unused docker compose down -v
