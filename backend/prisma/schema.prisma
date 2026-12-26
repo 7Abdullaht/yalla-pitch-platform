@@ -9,21 +9,34 @@ datasource db {
   provider = "mysql"
 }
 
-// PROF-02: Cities belong to governorates and are active only after activation.
-model Governorate {
+// PROF-02: A country contains operational city search hubs and their local areas.
+model Country {
   id     Int    @id @default(autoincrement())
-  nameAr String @unique
+  code   String @unique @db.Char(2)
+  nameAr String
   nameEn String
   cities City[]
 }
 
 model City {
-  id            Int         @id @default(autoincrement())
-  nameAr        String
-  nameEn        String
-  isActive      Boolean     @default(false)
-  governorateId Int
-  governorate   Governorate @relation(fields: [governorateId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  id        Int     @id @default(autoincrement())
+  nameAr    String
+  nameEn    String
+  isActive  Boolean @default(false)
+  countryId Int
+  country   Country @relation(fields: [countryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  areas     Area[]
 
-  @@unique([governorateId, nameAr])
+  @@unique([countryId, nameAr])
+}
+
+model Area {
+  id       Int     @id @default(autoincrement())
+  nameAr   String
+  nameEn   String
+  isActive Boolean @default(false)
+  cityId   Int
+  city     City    @relation(fields: [cityId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([cityId, nameAr])
 }
