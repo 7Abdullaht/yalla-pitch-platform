@@ -1,0 +1,126 @@
+name: Verify operational geography migration
+on:
+  push:
+    branches: [verify/operational-geography-v2]
+permissions:
+  contents: read
+jobs:
+  migration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify fresh schema and upgrade from legacy
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307
+          export MYSQL_PASSWORD="$(openssl rand -hex 24)" MYSQL_ROOT_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$MYSQL_PASSWORD"
+          echo "::add-mask::$MYSQL_ROOT_PASSWORD"
+          export DATABASE_URL="mysql://$MYSQL_USER:$MYSQL_PASSWORD@127.0.0.1:$MYSQL_HOST_PORT/$MYSQL_DATABASE"
+          export SHADOW_DATABASE_URL="mysql://$MYSQL_USER:$MYSQL_PASSWORD@127.0.0.1:$MYSQL_HOST_PORT/${MYSQL_DATABASE}_shadow"
+          docker compose up -d --wait --wait-timeout 180
+          docker compose exec -T mysql sh -s < docker/mysql/prepare-shadow-db.sh
+          docker compose exec -T mysql sh -c 'mysql --protocol=socket -uroot -p"$MYSQL_ROOT_PASSWORD"' <<'SQL'
+          CREATE DATABASE geographyupgrade;
+          GRANT ALL PRIVILEGES ON geographyupgrade.* TO 'yalla_pitch_app'@'%';
+          SQL
+          cd backend
+          npm ci --no-audit --no-fund
+          npx prisma validate
+          npx prisma migrate deploy
+          npx prisma migrate status
+          npx prisma migrate diff --from-migrations prisma/migrations --to-config-datasource --exit-code
+          npm run build
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { NestFactory } from '@nestjs/core';
+          import { AppModule } from './dist/app.module.js';
+          import { PrismaService } from './dist/prisma/prisma.service.js';
+          const app=await NestFactory.createApplicationContext(AppModule,{logger:false});
+          try {
+            const p=app.get(PrismaService);
+            assert.equal(await p.country.count(),0);
+            assert.equal(await p.city.count(),0);
+            assert.equal(await p.area.count(),0);
+            const old=await p.$queryRawUnsafe("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Governorate'");
+            assert.equal(old.length,0);
+            const ye=await p.country.create({data:{code:'YE',nameAr:'اليمن',nameEn:'Yemen'}});
+            await assert.rejects(p.country.create({data:{code:'YE',nameAr:'مكرر',nameEn:'Duplicate'}}),{code:'P2002'});
+            const c1=await p.city.create({data:{nameAr:'سيئون',nameEn:'Seiyun',countryId:ye.id}});
+            const c2=await p.city.create({data:{nameAr:'المكلا',nameEn:'Mukalla',countryId:ye.id,isActive:true}});
+            assert.ok(ye.id>0&&c1.id>0&&c2.id>c1.id);
+            assert.equal(c1.isActive,false);
+            await assert.rejects(p.city.create({data:{nameAr:c1.nameAr,nameEn:'Duplicate',countryId:ye.id}}),{code:'P2002'});
+            await assert.rejects(p.city.create({data:{nameAr:'مدينة أخرى',nameEn:'Invalid',countryId:999999}}),{code:'P2003'});
+            const a1=await p.area.create({data:{nameAr:'المركز',nameEn:'Center',cityId:c1.id,isActive:true}});
+            const a2=await p.area.create({data:{nameAr:'المركز',nameEn:'Center',cityId:c2.id}});
+            const a3=await p.area.create({data:{nameAr:'فوة',nameEn:'Fuwah',cityId:c2.id,isActive:true}});
+            assert.ok(a1.id>0&&a2.id>a1.id);
+            assert.equal(a2.isActive,false);
+            await assert.rejects(p.area.create({data:{nameAr:a1.nameAr,nameEn:'Duplicate',cityId:c1.id}}),{code:'P2002'});
+            await assert.rejects(p.area.create({data:{nameAr:'حي آخر',nameEn:'Invalid',cityId:999999}}),{code:'P2003'});
+            await assert.rejects(p.country.delete({where:{id:ye.id}}),{code:'P2003'});
+            await assert.rejects(p.city.delete({where:{id:c1.id}}),{code:'P2003'});
+            const result=await p.country.findUniqueOrThrow({where:{code:'YE'},include:{cities:{where:{isActive:true},include:{areas:{where:{isActive:true}}}}}});
+            assert.deepEqual(result.cities.map(c=>[c.id,c.areas.map(a=>a.id)]),[[c2.id,[a3.id]]]);
+            await p.country.update({where:{id:ye.id},data:{id:ye.id+100}});
+            assert.equal((await p.city.findUniqueOrThrow({where:{id:c1.id}})).countryId,ye.id+100);
+            await p.city.update({where:{id:c1.id},data:{id:c1.id+100}});
+            assert.equal((await p.area.findUniqueOrThrow({where:{id:a1.id}})).cityId,c1.id+100);
+            console.log('PASS fresh: empty catalog, no Governorate, unique country/city/area, defaults, foreign keys, restrict/cascade, active nested geography.');
+          } finally { await app.close(); }
+          JS
+          export DATABASE_URL="mysql://$MYSQL_USER:$MYSQL_PASSWORD@127.0.0.1:$MYSQL_HOST_PORT/geographyupgrade"
+          migration=20261227013000_country_city_area
+          mv "prisma/migrations/$migration" "$RUNNER_TEMP/$migration"
+          npx prisma migrate deploy
+          mv "$RUNNER_TEMP/$migration" "prisma/migrations/$migration"
+          cd ..
+          docker compose exec -T mysql sh -c 'mysql --protocol=socket -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" geographyupgrade' <<'SQL'
+          INSERT INTO Governorate (id,nameAr,nameEn) VALUES (1,'حضرموت','Hadramawt'), (2,'عدن','Aden');
+          INSERT INTO City (id,nameAr,nameEn,isActive,governorateId) VALUES (41,'سيئون','Seiyun',1,1),(42,'المكلا','Mukalla',0,1),(43,'سيئون','Duplicate',0,2);
+          SQL
+          cd backend
+          if npx prisma migrate deploy; then
+            echo 'ERROR: duplicate legacy city was not rejected'
+            exit 1
+          fi
+          cd ..
+          remaining=$(docker compose exec -T mysql sh -c 'mysql --protocol=socket -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" -N geographyupgrade -e "SELECT COUNT(*) FROM City WHERE governorateId IN (1,2)"')
+          test "$remaining" = 3
+          echo 'PASS preflight: collision rejected before persistent table changes'
+          docker compose exec -T mysql sh -c 'mysql --protocol=socket -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" geographyupgrade -e "DELETE FROM City WHERE id=43"'
+          cd backend
+          npx prisma migrate resolve --rolled-back "$migration"
+          npx prisma migrate deploy
+          npx prisma migrate status
+          npx prisma migrate diff --from-migrations prisma/migrations --to-config-datasource --exit-code
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { NestFactory } from '@nestjs/core';
+          import { AppModule } from './dist/app.module.js';
+          import { PrismaService } from './dist/prisma/prisma.service.js';
+          const app=await NestFactory.createApplicationContext(AppModule,{logger:false});
+          try {
+            const p=app.get(PrismaService);
+            const ye=await p.country.findUniqueOrThrow({where:{code:'YE'}});
+            assert.equal(ye.nameAr,'اليمن');
+            assert.deepEqual(await p.city.findMany({orderBy:{id:'asc'},select:{id:true,nameAr:true,nameEn:true,isActive:true,countryId:true}}),[
+              {id:41,nameAr:'سيئون',nameEn:'Seiyun',isActive:true,countryId:ye.id},
+              {id:42,nameAr:'المكلا',nameEn:'Mukalla',isActive:false,countryId:ye.id}
+            ]);
+            assert.equal(await p.area.count(),0);
+            assert.equal((await p.$queryRawUnsafe("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Governorate'")).length,0);
+            console.log('PASS upgrade: existing city IDs, bilingual names, active states preserved; Yemen backfilled; no inferred areas; Governorate removed.');
+          } finally { await app.close(); }
+          JS
+      - name: Clean up ephemeral database
+        if: always()
+        run: MYSQL_DATABASE=yalla_pitch MYSQL_USER=yalla_pitch_app MYSQL_HOST_PORT=3307 MYSQL_PASSWORD=unused MYSQL_ROOT_PASSWORD=unused docker compose down -v
