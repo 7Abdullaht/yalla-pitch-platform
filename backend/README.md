@@ -11,13 +11,16 @@ Start MySQL and provision the development shadow database using the root Compose
 ```sh
 npm ci
 npx prisma migrate dev
-npm run prisma:generate
+npm run build
+npx prisma db seed -- --development
 npm run start:dev
 ```
 
 Replace `CHANGE_ME` in both URLs in the backend `.env` with the application user's password from the root `.env` (URL-encode special characters). Keep the database name, username, and host port consistent with Compose; use `<MYSQL_DATABASE>_shadow` for `SHADOW_DATABASE_URL`. Existing local environment files need the new shadow URL added, not overwritten. The two database names must differ. Never commit either real environment file.
 
 `prisma migrate dev` applies checked-in migrations and creates new ones from schema changes in development. To apply committed migrations non-interactively, use `npx prisma migrate deploy` (no shadow database required). Run `prisma generate` explicitly after migrations.
+
+The optional development seed creates a small Yemen geography catalog for the discovery slice. Run it only on a confirmed development database, after migrations and a fresh build; it requires the explicit `--development` flag and refuses `NODE_ENV=production`. It preserves existing records and activation states on reruns, and never deletes data. It is not the full launch catalog or a production provisioning command. Skip it when development fixtures are not needed.
 
 The generated Prisma Client is excluded from Git. Run `npm run prisma:generate` after schema changes; `npm run build` generates it automatically. The backend opens its Prisma connection during NestJS initialization and closes it on shutdown.
 
