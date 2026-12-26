@@ -24,7 +24,7 @@ ALTER TABLE `City` ADD COLUMN `countryId` INTEGER NULL;
 INSERT INTO `Country` (`code`, `nameAr`, `nameEn`)
 SELECT 'YE', 'اليمن', 'Yemen' FROM DUAL WHERE EXISTS (SELECT 1 FROM `City`);
 
-UPDATE `City` SET `countryId` = (SELECT `id` FROM `Country` WHERE `code` = 'YE`);
+UPDATE `City` SET `countryId` = (SELECT `id` FROM `Country` WHERE `code` = 'YE');
 ALTER TABLE `City` MODIFY COLUMN `countryId` INTEGER NOT NULL;
 CREATE UNIQUE INDEX `City_countryId_nameAr_key` ON `City`(`countryId`, `nameAr`);
 ALTER TABLE `City` ADD CONSTRAINT `City_countryId_fkey` FOREIGN KEY (`countryId`) REFERENCES `Country`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
