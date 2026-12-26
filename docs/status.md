@@ -5,22 +5,23 @@
 ## Current state
 
 - New repository selected.
-- Approved PRD imported unchanged with the owner's explicit authorization for public publication.
+- Original PRD imported with the owner's explicit authorization for public publication; geography requirements revised on 2026-12-27 with owner approval (D-23).
 - Foundation decisions recorded in [technical-design.md](technical-design.md).
 - Feature branches and pull requests selected as the integration workflow.
 - NestJS scaffold created under `backend/`; dependency installation and TypeScript build succeeded.
 - MySQL 8.4 Compose configuration, local environment template, persistent volume, and authenticated health check added. YAML syntax was parsed successfully. Docker cannot be installed in the current execution environment (no root access), but [one-off GitHub Actions verification](https://github.com/7Abdullaht/yalla-pitch-platform/actions/runs/51995063865) succeeded on Ubuntu 24.04 using Docker Compose 2.38.2 and MySQL 8.4.13: healthy startup, host connection through 127.0.0.1:3307 with the application account, SQL execution, volume persistence after container recreation, and cleanup. The verification workflow resides on `verify/mysql-compose`, outside the feature branch.
 - Prisma 7.10.1, MySQL driver adapter, NestJS ConfigModule and PrismaModule initialized. Prisma schema validation, client generation and TypeScript build succeeded locally. [One-off runtime verification](https://github.com/7Abdullaht/yalla-pitch-platform/actions/runs/51995774624) succeeded: a built NestJS application context initialized Prisma, executed a SQL query on MySQL 8.4.13 as `yalla_pitch_app`, and closed successfully.
 - Governorate and City models and the first SQL migration generated. A dedicated local shadow database provisioning script and Prisma configuration added. Local schema validation, client generation and TypeScript build succeeded; [One-off migration verification](https://github.com/7Abdullaht/yalla-pitch-platform/actions/runs/52018302994) succeeded on fresh Docker MySQL: migration deploy and status, shadow database replay with no schema drift, Prisma client and NestJS build, and real database assertions for auto-increment, inactive default, both unique constraints, cross-governorate names, foreign key enforcement, restricted deletion and cascading update. The verification workflow resides on `verify/cities-migration`, outside the feature branch.
+- Owner approved the operational Country → City → Area design (D-23); revised PRD and technical design; original migration retained and transition migration added. Prisma validation and build succeeded locally; actual fresh/upgrade database verification pending.
 - No seed data or discovery endpoint implemented.
 
 ## Active slice
 
 Customer Facility Discovery.
 
-**State:** Cities design approved; Micro-Step 1 (NestJS initialization) complete, Micro-Step 2 (MySQL Docker configuration and runtime verification) complete, Micro-Step 3 (Prisma connection and runtime verification) complete, Micro-Step 4 (city schema and migration with runtime verification) complete.
+**State:** Operational geography design approved; Micro-Step 1 (NestJS initialization) complete, Micro-Step 2 (MySQL Docker configuration and runtime verification) complete, Micro-Step 3 (Prisma connection and runtime verification) complete, Micro-Step 4 revised (operational geography migration; runtime verification pending).
 
-Next: prepare development seed data. See [Technical Design](technical-design.md) for the approved city model and API.
+Next: verify the revised migration on fresh and legacy databases, then prepare development seed data. See [Technical Design](technical-design.md) for the approved geography model.
 
 ## Deferred decisions
 
