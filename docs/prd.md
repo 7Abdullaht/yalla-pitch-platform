@@ -2,9 +2,9 @@
 
 ## Booking Playground — Football Pitch Booking Platform
 
-**Version:** 1.0 (MVP) · **Date:** December 19, 2026 · History: `git log docs/prd.md`
+**Version:** 1.0 (MVP) · **Date:** December 19, 2026 (updated December 27, 2026) · History: `git log docs/prd.md`
 **Status:** Approved for MVP. Decisions in §10 marked **Open** are decided later and do not block development.
-**Companion:** `docs/technical-design.md` (to be written) holds all technology, data, and API decisions.
+**Companion:** `docs/technical-design.md` holds all technology, data, and API decisions.
 
 Each rule has an ID (e.g. `BKG-01`). Tests and code comments cite these IDs; there is no separate acceptance-criteria list.
 
@@ -48,7 +48,9 @@ Baseline is zero. Targets are measured over the first 90 days after launch in th
 | Period | الفترة | A daily time range in which a pitch is open, with its price per hour. |
 | Downtime block | إيقاف / صيانة | A time range in which a facility or pitch cannot be booked. |
 | Booking | الحجز | A reservation of one pitch for one of its durations (walk-ins: BKG-03). |
-| City | المدينة | A city inside a governorate; the unit customers filter by (PROF-02). |
+| Country | الدولة | The country containing operational city search hubs; Yemen only in MVP (PROF-02). |
+| City | المدينة | An operational search hub, not necessarily an administrative municipality; may group surrounding settlements (PROF-02). |
+| Area | المنطقة / الحي | A neighborhood, locality, or nearby settlement assigned to a single city search hub (PROF-02). |
 
 ---
 
@@ -72,7 +74,7 @@ Payment by transfer to the owner's own wallet or exchange account is part of v1.
 
 ### 5.0 Core journeys
 
-1. **Customer finds and books:** opens the app without an account, filters by city, opens a facility, picks a pitch, date, and duration, picks an Available start time, registers or logs in, pays a deposit or the full price by transfer (§5.13), and sees the booking as Pending payment, then Confirmed once the supervisor accepts.
+1. **Customer finds and books:** opens the app without an account, filters by city and optionally by area, opens a facility, picks a pitch, date, and duration, picks an Available start time, registers or logs in, pays a deposit or the full price by transfer (§5.13), and sees the booking as Pending payment, then Confirmed once the supervisor accepts.
 2. **Customer cancels:** opens My bookings, cancels an upcoming app booking before it starts; the supervisor is notified.
 3. **Supervisor onboards:** receives an account from the platform, logs in, sets a new password, creates a facility with its location, contact phone, photos, amenities, pitches, durations, and periods, and submits it; the platform approves or rejects it.
 4. **Supervisor runs the day:** sees the day's bookings, enters walk-ins (including a group that arrives now), cancels with a reason, confirms payments, and adds downtime, deciding for each overlapping booking whether to cancel or keep it.
@@ -92,20 +94,20 @@ Payment by transfer to the owner's own wallet or exchange account is part of v1.
 * **AUTH-09 — Customer account deletion:** After confirming in the app: upcoming bookings are cancelled, personal data is removed, past bookings and their payment records (amount, provider, reference) are kept without personal data, and the phone becomes free for a new registration.
 * **AUTH-10 — Login lockout:** Wrong passwords in a row on one account lock its login: the 3rd for 1 minute, the 4th for 5 minutes, the 5th and each later one for 30 minutes. While locked, even the right password is refused with the wait time. A successful login, or a successful password reset (AUTH-07), resets the count and ends the lock.
 
-### 5.2 Profile and Cities
+### 5.2 Profile and Geography
 
 * **PROF-01 — Customer profile:** Edit name, email, city, and avatar; remove the avatar.
-* **PROF-02 — Cities:** Customers choose a city, grouped by governorate. All Yemeni cities are stored; only active ones are shown. At launch, the cities of the South Yemen governorates are active: Aden, Lahij, Abyan, Al Dhale, Shabwa, Hadramawt (e.g. Mukalla, Seiyun), Al Mahrah, Socotra. The platform activates more cities without an app release. Not editable in the apps.
+* **PROF-02 — Geography:** The catalog is Country → City → Area, without a governorate grouping. Yemen (`YE`) is the only supported country in MVP. A city is an operational search hub: it may include nearby settlements as areas rather than follow official administrative boundaries. Examples: Seiyun may group Shibam and Al Ghurfah; Mukalla may group Fuwah and Al Dis. The full operational catalog is curated by the platform. Customers choose an active city and optionally an active area within it. Areas are exposed only under active cities. At launch, coverage targets remain the South Yemen regions: Aden, Lahij, Abyan, Al Dhale, Shabwa, Hadramawt (e.g. Mukalla, Seiyun), Al Mahrah, and Socotra. The platform activates more cities and areas without an app release; neither is editable in the apps. The country catalog does not enable international operation.
 
 ### 5.3 Discovery
 
-* **DISC-01 — Listing:** Customers see only facilities that are Approved and Active, have every required detail (FAC-01), and whose supervisor has an active transfer account (PAY-01). Browsing needs no account; booking does.
+* **DISC-01 — Listing:** Customers see only facilities that are Approved and Active, have every required detail (FAC-01), belong to an active area in an active city (PROF-02), and whose supervisor has an active transfer account (PAY-01). Browsing needs no account; booking does.
 * **DISC-02 — Location:** Browsing and search work without location permission. With permission, default sort is Nearest. Without it, default sort is Rating (newest as tie-breaker), filtered to the profile city if set; the location prompt appears only when the customer taps Nearest.
-* **DISC-03 — Filters and sorting:** City filter. Price filter: a facility matches if any active pitch has a period whose price per hour is in range. Sort by Rating (rating count as tie-breaker), Newest, or Nearest.
+* **DISC-03 — Filters and sorting:** City filter, with an optional area filter scoped to that city. Without an area selection, search covers all active areas of the selected city. Price filter: a facility matches if any active pitch has a period whose price per hour is in range. Sort by Rating (rating count as tie-breaker), Newest, or Nearest.
 
 ### 5.4 Facilities
 
-* **FAC-01 — Details:** Name, description, city, address, map location (opens in Google Maps), and contact phone are required. Customers see the contact phone with call and WhatsApp buttons. Up to 10 ordered images (the first is the thumbnail), amenities, pitches.
+* **FAC-01 — Details:** Name, description, area (which determines its city and country), address, map location (opens in Google Maps), and contact phone are required. Customers see the contact phone with call and WhatsApp buttons. Up to 10 ordered images (the first is the thumbnail), amenities, pitches.
 * **FAC-02 — Amenities:** Fixed list, shown as a list on the facility page: مواقف سيارات، إنارة ليلية، غرف تبديل ملابس، دورات مياه، مصلى، كافتيريا / مياه، مدرجات / جلسات، توفر كرات وصدريات. Photos of amenities go in the facility images (FAC-01).
 * **FAC-03 — Ownership and naming:** Each facility belongs to one supervisor; a supervisor may run several and cannot reuse a facility name.
 * **FAC-04 — Review:** New facilities start Pending; a supervisor may submit a facility in any state of completeness; the required details (FAC-01) are needed to be listed, so the platform rejects an incomplete facility with a reason. The platform approves or rejects; a rejection needs a reason shown to the supervisor. Editing and resubmitting a Rejected facility makes it Pending and clears the reason. Edits to an Approved facility apply immediately without re-review.
@@ -144,7 +146,7 @@ Payment by transfer to the owner's own wallet or exchange account is part of v1.
 
 ### 5.10 Platform Administration
 
-* **ADM-01 — Capabilities (internal scripts in v1.0, run by the platform team):** create supervisors; approve or reject facilities; suspend and reactivate users; deactivate and reactivate facilities; view all bookings and force-cancel one before it ends; view payment records to resolve disputes; add payment providers (PAY-01); activate cities (PROF-02). The platform does not edit supervisors' content (facilities, pitches, prices, schedules) in v1.0: it rejects or deactivates, and the supervisor edits.
+* **ADM-01 — Capabilities (internal scripts in v1.0, run by the platform team):** create supervisors; approve or reject facilities; suspend and reactivate users; deactivate and reactivate facilities; view all bookings and force-cancel one before it ends; view payment records to resolve disputes; add payment providers (PAY-01); activate cities and areas (PROF-02). The platform does not edit supervisors' content (facilities, pitches, prices, schedules) in v1.0: it rejects or deactivates, and the supervisor edits.
 * **ADM-02 — Supervisor removal:** Deactivating a supervisor for removal deactivates all their facilities; existing bookings stay valid unless the platform cancels them. The platform can restore the supervisor within 30 days. After that, the platform team removes their personal data through internal tooling (no automatic job in v1.0, D-12); phone and email become free, and their transfer accounts (PAY-01) are deleted; facilities, pitches, and booking history are kept.
 
 ### 5.11 General
@@ -152,7 +154,7 @@ Payment by transfer to the owner's own wallet or exchange account is part of v1.
 * **GEN-01 — Time:** All user-facing dates and times, and every business day and hour, are in Yemen time (Asia/Aden, UTC+3).
 * **GEN-02 — Currency:** All prices are in whole Yemeni Rials (YER), without fractions.
 * **GEN-03 — Tenant isolation:** A supervisor cannot read or change any data of a facility they do not run.
-* **GEN-04 — Language:** Both apps are in Arabic and English. The default follows the device language; the user can switch in settings. Fixed lists (cities, amenities, pitch types, reasons) are translated; text entered by supervisors is shown as written. All numbers (prices, times, dates, phones, references) are shown in Western digits (0–9) in both languages; Arabic-Indic digits (٠–٩) typed by users are accepted and converted.
+* **GEN-04 — Language:** Both apps are in Arabic and English. The default follows the device language; the user can switch in settings. Fixed lists (countries, cities, areas, amenities, pitch types, reasons) are translated; text entered by supervisors is shown as written. All numbers (prices, times, dates, phones, references) are shown in Western digits (0–9) in both languages; Arabic-Indic digits (٠–٩) typed by users are accepted and converted.
 * **GEN-05 — Images:** Uploaded images are compressed for mobile viewing. A facility or pitch without images shows a default placeholder.
 
 ### 5.12 Notifications
@@ -191,7 +193,7 @@ Payment by transfer to the owner's own wallet or exchange account is part of v1.
 | Cancel booking | Own app bookings, before start | Own facilities, before start | Any, before end |
 | Rate facility | After a Completed booking (RAT-01) | — | — |
 | Suspend / reactivate users | — | — | Yes |
-| View payment records; add providers; activate cities | — | — | Yes |
+| View payment records; add providers; activate cities and areas | — | — | Yes |
 
 ---
 
@@ -256,8 +258,9 @@ Payment by transfer to the owner's own wallet or exchange account is part of v1.
 | D-15 | Login lockout | Progressive per-account lockout (AUTH-10). | Decided |
 | D-16 | Booking time grid and durations | 30-minute grid; per-pitch durations from 60/90/120 minutes; walk-ins any length ≥ 60 minutes on the grid. | Decided |
 | D-17 | Booking price | Each part of a booking is priced by its own period; a booking may cross a price change but never closed time (PRC-04). | Decided (2026-12-19) |
-| D-18 | Market and validation | Launch in Hadramawt; v1.0 market is South Yemen; cities activated as data (PROF-02). No pre-launch interviews. | Decided (2026-12-19) |
+| D-18 | Market and validation | Launch in Hadramawt; v1.0 market is South Yemen; cities and areas activated as data (PROF-02). No pre-launch interviews. | Decided (2026-12-19) |
 | D-19 | Revenue | Free for everyone in v1.0; revenue model decided from data 6–8 months after launch. | Decided (2026-12-19) |
 | D-20 | Walk-in start | A walk-in may start in the current 30-minute slot (BKG-03). | Decided (2026-12-19) |
 | D-21 | Facility content | Map location and contact phone required; no prerequisites to submit; up to 10 facility and 10 pitch images; amenity photos in the facility images (FAC-01, FAC-02, FAC-04, PIT-02). | Decided (2026-12-19) |
 | D-22 | Refund terms | Refunds are direct between facility and customer (PAY-06); the terms, including late-booking cases, are decided later. | **Open** |
+| D-23 | Operational geography | Country → City search hub → Area; no governorate grouping. Yemen only in MVP; optional area filter, required facility area (PROF-02, DISC-03, FAC-01). | Decided (2026-12-27) |
