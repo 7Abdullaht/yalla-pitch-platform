@@ -1,10 +1,10 @@
 # Project Status
 
-**Date:** 2026-12-27
+**Date:** 2026-12-28
 
 ## Current state
 
-- New repository selected.
+- Platform foundation established on `main` (PR #1). The owner approved the operational geography increment for integration on 2026-12-28 via [PR #2](https://github.com/7Abdullaht/yalla-pitch-platform/pull/2).
 - Original PRD imported with the owner's explicit authorization for public publication; geography requirements revised on 2026-12-27 with owner approval (D-23).
 - Foundation decisions recorded in [technical-design.md](technical-design.md).
 - Feature branches and pull requests selected as the integration workflow.
@@ -25,7 +25,15 @@ Customer Facility Discovery.
 
 **State:** Operational geography design approved; Micro-Step 1 (NestJS initialization) complete, Micro-Step 2 (MySQL Docker configuration and runtime verification) complete, Micro-Step 3 (Prisma connection and runtime verification) complete, Micro-Step 4 revised (operational geography migration and runtime verification complete); Micro-Step 5 (development geography seeding and runtime verification) complete; Micro-Step 6 (Geography module setup and runtime verification) complete; Micro-Step 7 (Geography read service and runtime verification) complete; Micro-Step 8 (public GeographyController and HTTP contract verification) complete.
 
-Next: review the completed geography increment with the owner before designing the facility discovery data model and listing contract. See [Technical Design](technical-design.md) for the approved geography model. Do not merge the draft PR without owner approval.
+**Owner review:** Accepted on 2026-12-28. PR #2 is approved for integration into `main`.
+
+Next: design the facility discovery data model and listing contract with the owner before implementation. Continue backend-only; supervisor PWA development is deferred. See [Technical Design](technical-design.md) for the approved geography model.
+
+## Verification checkpoint — 2026-12-28
+
+- Independently reviewed the eight successful GitHub Actions runs linked above, including their job conclusions and execution logs. The final HTTP verification used Node.js `node:assert/strict`, the actual NestJS HTTP application, and Docker MySQL; no frontend or mocked database was required.
+- The final HTTP verification branch diverged from the feature branch after commit `087d9bbb0ccc01f952a61d6795a67366e6a3ca0b`: its only additional file was the verification workflow, while the feature branch added documentation updates. Application code was unchanged after the HTTP verification checkpoint.
+- Verification is historical evidence, not a new test execution on 2026-12-28. There is no persistent unit-test suite, `npm test` script, or automatic per-PR CI workflow in the feature branch. Preserve the verification branches and defer a permanent regression suite until the owner approves its scope.
 
 ## Deferred decisions
 
